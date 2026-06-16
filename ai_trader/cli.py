@@ -170,6 +170,50 @@ def config(
 
 
 @main.command()
+@click.argument("symbol")
+@click.option("--strategy", type=click.Choice(["sma_cross", "rsi", "macd", "bollinger"]), default="sma_cross", help="回测策略")
+@click.option("--period", default="1y", help="回测周期")
+def backtest(symbol: str, strategy: str, period: str) -> None:
+    """回测模拟交易策略"""
+    from rich.console import Console
+    from rich.panel import Panel
+    from rich.table import Table
+
+    from ai_trader.analysis.backtest import STRATEGIES, run_backtest
+    from ai_trader.data import fetch_stock
+
+    console = Console()
+    config = AppConfig.load()
+
+    with console.status(f"获取 {symbol} 数据 ({period})..."):
+        data = fetch_stock(symbol, period=period)
+
+    with console.status(f"回测中 ({STRATEGIES[strategy][0]})..."):
+        result = run_backtest(
+            symbol=data.symbol,
+            df=data.df,
+            strategy_name=strategy,
+            initial_capital=config.trading.initial_capital,
+            config=config.trading,
+        )
+
+    ret_color = "green" if result.total_return >= 0 else "red"
+    console.print(
+        Panel(
+            f"策略: [bold]{STRATEGIES[strategy][0]}[/]\n"
+            f"期间: {result.start_date} → {result.end_date}\n"
+            f"初始资金: {result.initial_capital:,.2f}\n"
+            f"最终净值: [{ret_color}]{result.final_value:,.2f}[/]\n"
+            f"总收益: [{ret_color}]{result.total_return:+.2f}%[/]\n"
+            f"最大回撤: {result.max_drawdown:.2f}%\n"
+            f"夏普比率: {result.sharpe_ratio:.2f}\n"
+            f"总交易: {result.total_trades} 笔, 胜率: {result.win_rate:.1f}%",
+            title=f"📈 回测结果 — {data.name} ({data.symbol})",
+        )
+    )
+
+
+@main.command()
 def reset() -> None:
     """重置投资组合"""
     from rich.console import Console
